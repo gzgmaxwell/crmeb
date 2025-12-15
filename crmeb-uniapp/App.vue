@@ -11,7 +11,7 @@ var statusBarHeight = uni.getSystemInfoSync().statusBarHeight; //手机端头部
 import { app_plat, set_app_plat } from "@/utils/enum.js";
 export default {
   globalData: {
-    spread: 0, //推广人id，绑定关系
+    spread: 0, // 推广人id，绑定关系
     isLogin: false,
     windowHeight: 0,
     navHeight: 0, //导航高度
