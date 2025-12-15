@@ -1,0 +1,55 @@
+#deploy
+apiVersion: apps/v1
+kind: Deployment
+#kind: StatefulSet
+metadata:
+  name: crmeb-admin-web
+  namespace: web
+spec:
+  selector:
+    matchLabels:
+      app: crmeb-admin-web
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: crmeb-admin-web
+    spec:
+      imagePullSecrets:
+        - name: harbor-pull-secrets
+      containers:
+        - name: crmeb-admin-web
+          image: ${IMAGE}
+          ports:
+            - containerPort: 80
+            - containerPort: 443
+          resources:
+            limits:
+              cpu: 0
+              memory: 0
+            requests:
+              cpu: 0
+              memory: 0
+
+---
+#service
+apiVersion: v1
+kind: Service
+metadata:
+  name: crmeb-admin-web
+  namespace: web
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: 80
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: 443
+  selector:
+    app: crmeb-admin-web
+---
+

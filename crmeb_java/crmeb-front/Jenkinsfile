@@ -1,0 +1,94 @@
+pipeline {
+    agent any
+
+    environment {
+        SPRING_PROFILE_ACTIVE="dev"
+        DOCKER_IMAGE_PATH = "52.80.254.154:30123\\/dstech_private\\/java\\/crmeb-front"
+        GIT_URL = "http://52.81.253.139:11110"
+        GIT_PROJECT_URL = "/mall/crmeb-front.git"
+        MODULE_NAME = "crmeb-front"
+
+        GIT_CREDENTIALS_ID = "5580528e-9a66-48bd-ad3c-d796f54984a8"
+        HARBOR_DOCKER_HUB = "http://52.80.254.154:30123"
+        HARBOR_USERNAME = "robot\\\$jenkins_harbor"
+        HARBOR_PWD = "tdqzhl28frYhTbfZEB7MnXvAfxshZwpw"
+        RANCHER_K8S_SERVER_URL ="https:\\/\\/10.0.16.35:30443\\/k8s\\/clusters\\/c-sprvt"
+        MAVEN_PWD = "dsDS2023"
+
+    }
+
+    parameters {
+        string(defaultValue:"dev", description: '代码分支',name: 'BRANCH')
+
+        booleanParam(name: 'INIT_DEPLOY', defaultValue: false, description: '是否初次部署')
+    }
+
+    stages {
+        stage('代码克隆') {
+            steps {
+
+                cleanWs()
+				checkout scmGit(branches: [[name: "${params.BRANCH}"]], extensions: [], userRemoteConfigs: [[credentialsId: "${GIT_CREDENTIALS_ID}", url: "${GIT_URL}${GIT_PROJECT_URL}"]])
+                sh """
+					echo "拉取代码完成"
+					ls -la
+				"""
+
+			}
+        }
+        stage('Maven构建') {
+             agent {
+                docker {
+                    image 'maven:3.8.6-openjdk-8'
+                    reuseNode true
+
+                }
+            }
+            steps {
+				sh """
+				echo "Java构建"
+
+			    curl -o settings.xml https://ds-static-public.s3.cn-north-1.amazonaws.com.cn/settings_ds.xml
+			    sed -i 's/MAVEN_PASSWORD/${MAVEN_PWD}/g' settings.xml
+			    echo "开始maven构建"
+			    mvn -gs settings.xml clean deploy -U -am  -DskipTests=true
+				"""
+			}
+        }
+        stage('Docker镜像') {
+            steps {
+				sh """
+				    ls -la
+					echo "Docker镜像"
+					docker login -u ${HARBOR_USERNAME} -p ${HARBOR_PWD} ${HARBOR_DOCKER_HUB}
+					docker build -t ${DOCKER_IMAGE_PATH}-${SPRING_PROFILE_ACTIVE}:${BUILD_NUMBER} .
+					docker push ${DOCKER_IMAGE_PATH}-${SPRING_PROFILE_ACTIVE}:${BUILD_NUMBER}
+				"""
+
+
+
+			}
+
+        }
+         stage('部署') {
+
+            steps {
+				sh """
+                curl -o config https://ds-static-public.s3.cn-north-1.amazonaws.com.cn/ds-dev.yaml
+                sed -i 's/SERVER_URL/${RANCHER_K8S_SERVER_URL}/g' config
+
+                curl -o kubectl https://ds-static-public.s3.cn-north-1.amazonaws.com.cn/kubectl
+                ls -la
+                chmod +777 kubectl
+                sed -i 's/\${IMAGE}/${DOCKER_IMAGE_PATH}-${SPRING_PROFILE_ACTIVE}:${BUILD_NUMBER}/g' deployment.yaml
+                sed -i 's/\${SPRING_PROFILE_ACTIVE}/${SPRING_PROFILE_ACTIVE}/g' deployment.yaml
+                ./kubectl apply -f deployment.yaml --kubeconfig=config --insecure-skip-tls-verify --validate=false
+
+				"""
+
+			}
+        }
+
+    }
+
+}
